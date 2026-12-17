@@ -31,7 +31,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                Section { Text("Diagnostic D").font(.caption).foregroundStyle(.secondary) }
+                Section { Text("Diagnostic E").font(.caption).foregroundStyle(.secondary) }
             }
             .navigationTitle("ObjectScan 3D")
             .onAppear(perform: reload)
