@@ -19,3 +19,7 @@ Use a matte, textured object in even lighting. Tap New Scan, Detect object, Star
 ## v0.2.0 — device testing pending
 
 Adds compact scan library, thumbnails, rename/delete, interactive SceneKit preview with textured/solid/wireframe modes, compact completion screen, photo count and additional scan passes. Existing scan folders are unchanged. Reconstruction remains reduced detail pending device quality support validation. Native iOS share sheet sizing is system controlled.
+
+## v0.3.0 — freeform area scanning (device testing pending)
+
+Adds a separate freeform option on iOS 18 and later using Apple's native Area Mode, skipping bounding-box detection. Automatic capture and manual photo requests, photo count, optional early-finish confirmation below 20 photos (a heuristic, not a guaranteed minimum), and finish without a full orbit. Guided mode remains available with its existing passes. Both modes retain local USDZ reconstruction at reduced detail and the existing scan library. Freeform reconstructs accessible surfaces; background may be included and hidden geometry cannot be measured. Test guided mode regression, freeform partial capture of a mounted object, manual capture, early finish, cancellation, model viewing and preservation of saved scans on device.

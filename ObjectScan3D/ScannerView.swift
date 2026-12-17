@@ -2,6 +2,12 @@ import SwiftUI
 import RealityKit
 import AVFoundation
 
+enum ScanMode: String, Identifiable {
+    case guided, freeform
+    var id: String { rawValue }
+    var title: String { self == .guided ? "Guided object scan" : "Freeform area scan" }
+}
+
 @MainActor
 final class ScanController: ObservableObject {
     @Published var capture: ObjectCaptureSession?
@@ -14,6 +20,10 @@ final class ScanController: ObservableObject {
     @Published var photoCount = 0
     @Published var passComplete = false
     @Published var pass = 1
+    @Published var canCapturePhoto = false
+    let mode: ScanMode
+
+    init(mode: ScanMode = .guided) { self.mode = mode }
     private var folder: URL?
     private var images: URL?
     private var photogrammetry: PhotogrammetrySession?
@@ -21,6 +31,12 @@ final class ScanController: ObservableObject {
 
     func prepare() async {
         guard capture == nil, !cancelled else { return }
+        if mode == .freeform {
+            guard #available(iOS 18.0, *) else {
+                error = "Freeform scanning requires iOS 18 or later."
+                return
+            }
+        }
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             error = "Camera permission is required. Enable it in Settings."
             return
@@ -37,7 +53,7 @@ final class ScanController: ObservableObject {
             let session = ObjectCaptureSession()
             capture = session
             session.start(imagesDirectory: input)
-            phase = "Position the object inside the guide."
+            phase = mode == .guided ? "Position the object inside the guide." : "Aim at the surface you want to scan."
         } catch { self.error = error.localizedDescription }
     }
 
@@ -45,9 +61,9 @@ final class ScanController: ObservableObject {
         for await state in session.stateUpdates {
             guard !Task.isCancelled, !cancelled else { return }
             switch state {
-            case .ready: phase = "Position the object and tap Detect."
+            case .ready: phase = mode == .guided ? "Position the object and tap Detect." : "Aim at the surface and tap Start scanning."
             case .detecting: phase = "Adjust the bounding box, then tap Start."
-            case .capturing: phase = "Move slowly around the object. Capture all sides."
+            case .capturing: phase = mode == .guided ? "Move slowly around the object. Capture all sides." : "Move slowly across the accessible surfaces with overlapping views."
             case .finishing: phase = "Saving photographs…"
             case .completed:
                 await reconstruct()
@@ -99,10 +115,12 @@ final class ScanController: ObservableObject {
         guard let capture else { return }
         photoCount = capture.numberOfShotsTaken
         passComplete = capture.userCompletedScanPass
+        canCapturePhoto = capture.canRequestImageCapture
     }
 
     func nextPass() {
-        capture?.beginNewScanPass()
+        guard mode == .guided, let capture, case .capturing = capture.state, capture.userCompletedScanPass else { return }
+        capture.beginNewScanPass()
         pass += 1
         passComplete = false
     }
@@ -116,8 +134,16 @@ final class ScanController: ObservableObject {
 
 struct ScannerView: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var controller = ScanController()
+    @StateObject private var controller: ScanController
+    private let mode: ScanMode
+    @State private var confirmEarlyFinish = false
+
+    init(mode: ScanMode = .guided) {
+        self.mode = mode
+        _controller = StateObject(wrappedValue: ScanController(mode: mode))
+    }
     @State private var showDetails = false
+    @State private var returnToLibrary = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -127,7 +153,7 @@ struct ScannerView: View {
                     dismiss()
                 }
                 Spacer()
-                Text("New Scan").font(.headline)
+                Text(mode.title).font(.headline)
                 Spacer()
             }.padding(.horizontal)
             if let error = controller.error {
@@ -139,7 +165,26 @@ struct ScannerView: View {
                 Text(ScanInfo.summary(model)).font(.caption).foregroundStyle(.secondary)
                 Button("View model") { showDetails = true }.buttonStyle(.borderedProminent).controlSize(.regular)
                 ShareLink(item: model) { Label("Export USDZ", systemImage: "square.and.arrow.up") }.buttonStyle(.bordered).controlSize(.regular)
-                    .sheet(isPresented: $showDetails) { NavigationStack { ScanDetail(url: model, allowDelete: false) } }
+                    .sheet(isPresented: $showDetails, onDismiss: {
+                        if returnToLibrary { dismiss() }
+                    }) {
+                        NavigationStack {
+                            ScanDetail(url: model, allowDelete: false)
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarLeading) {
+                                        Button { showDetails = false } label: {
+                                            Label("Back", systemImage: "chevron.left")
+                                        }
+                                    }
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button("Done") {
+                                            returnToLibrary = true
+                                            showDetails = false
+                                        }
+                                    }
+                                }
+                        }
+                    }
                 Spacer()
             } else if controller.reconstructing {
                 Spacer()
@@ -149,13 +194,20 @@ struct ScannerView: View {
                 Text("Keep the app open until processing finishes.").font(.footnote)
                 Spacer()
             } else if let session = controller.capture {
-                ObjectCaptureView(session: session)
+                capturePreview(session)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 Text(controller.phase).font(.subheadline).multilineTextAlignment(.center)
                 if case .capturing = session.state {
-                    Text("Pass \(controller.pass) · \(controller.photoCount) photos").font(.caption)
-                    if controller.passComplete { Text("Pass complete — change elevation for the next pass.").font(.caption).foregroundStyle(.green) }
+                    if mode == .guided {
+                        Text("Pass \(controller.pass) · \(controller.photoCount) photos").font(.caption)
+                        if controller.passComplete { Text("Pass complete — change elevation for the next pass.").font(.caption).foregroundStyle(.green) }
+                    } else {
+                        Text("\(controller.photoCount) photos · No full orbit required").font(.caption)
+                        if controller.photoCount < 20 {
+                            Text("Keep capturing overlapping views. More photos may improve reconstruction.").font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        }
+                    }
                 }
                 controls(session)
             } else {
@@ -177,21 +229,50 @@ struct ScannerView: View {
             if let session = controller.capture { await controller.observe(session) }
         }
         .interactiveDismissDisabled()
+        .confirmationDialog("Finish with limited photos?", isPresented: $confirmEarlyFinish, titleVisibility: .visible) {
+            Button("Finish anyway") { if let session = controller.capture, case .capturing = session.state { session.finish() } }
+            Button("Keep scanning", role: .cancel) { }
+        } message: {
+            Text("Fewer than 20 photos may not provide enough overlapping views. Reconstruction may fail or leave missing surfaces.")
+        }
+    }
+
+    @ViewBuilder
+    private func capturePreview(_ session: ObjectCaptureSession) -> some View {
+        if #available(iOS 18.0, *), mode == .freeform {
+            ObjectCaptureView(session: session).hideObjectReticle()
+        } else {
+            ObjectCaptureView(session: session)
+        }
     }
 
     @ViewBuilder
     private func controls(_ session: ObjectCaptureSession) -> some View {
         switch session.state {
         case .ready:
-            Button("Detect object") { _ = session.startDetecting() }
-                .buttonStyle(.borderedProminent)
+            if mode == .freeform {
+                if #available(iOS 18.0, *) {
+                    Button("Start scanning") { session.startCapturing() }.buttonStyle(.borderedProminent)
+                }
+            } else {
+                Button("Detect object") { _ = session.startDetecting() }.buttonStyle(.borderedProminent)
+            }
         case .detecting:
             Button("Start scanning") { session.startCapturing() }
                 .buttonStyle(.borderedProminent)
         case .capturing:
             HStack {
-                Button("Next pass") { controller.nextPass() }.buttonStyle(.bordered).disabled(!controller.passComplete)
-                Button("Finish scan") { session.finish() }.buttonStyle(.borderedProminent)
+                if mode == .guided {
+                    Button("Next pass") { controller.nextPass() }.buttonStyle(.bordered).disabled(!controller.passComplete)
+                } else {
+                    Button { session.requestImageCapture() } label: {
+                        Label("Photo", systemImage: "camera")
+                    }.buttonStyle(.bordered).disabled(!controller.canCapturePhoto)
+                }
+                Button("Finish scan") {
+                    if mode == .freeform && session.numberOfShotsTaken < 20 { confirmEarlyFinish = true }
+                    else { session.finish() }
+                }.buttonStyle(.borderedProminent).disabled(mode == .freeform && controller.photoCount == 0)
             }
         default:
             ProgressView()

@@ -3,15 +3,28 @@ import RealityKit
 import QuickLookThumbnailing
 
 struct ContentView: View {
-    @State private var showScanner = false
+    @State private var scanMode: ScanMode?
     @State private var models: [URL] = []
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Button { showScanner = true } label: {
-                        Label("New Scan", systemImage: "camera.viewfinder")
+                    Button { scanMode = .guided } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label("Guided object scan", systemImage: "camera.viewfinder")
+                            Text("Freestanding objects · full coverage").font(.caption).foregroundStyle(.secondary)
+                        }
                     }.disabled(!ObjectCaptureSession.isSupported || !PhotogrammetrySession.isSupported)
+                    if #available(iOS 18.0, *) {
+                        Button { scanMode = .freeform } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Label("Freeform area scan", systemImage: "viewfinder")
+                                Text("Mounted parts and surfaces · no full orbit").font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.disabled(!ObjectCaptureSession.isSupported || !PhotogrammetrySession.isSupported)
+                    } else {
+                        Label("Freeform requires iOS 18 or later", systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                    }
                     Label(ObjectCaptureSession.isSupported && PhotogrammetrySession.isSupported ? "Scanning available" : "Scanning unavailable", systemImage: "info.circle")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
@@ -31,11 +44,11 @@ struct ContentView: View {
                         }
                     }
                 }
-                Section { Text("Version 0.2.0").font(.caption).foregroundStyle(.secondary) }
+                Section { Text("Version 0.3.0").font(.caption).foregroundStyle(.secondary) }
             }
             .navigationTitle("ObjectScan 3D")
             .onAppear(perform: reload)
-            .fullScreenCover(isPresented: $showScanner, onDismiss: reload) { ScannerView() }
+            .fullScreenCover(item: $scanMode, onDismiss: reload) { mode in ScannerView(mode: mode) }
         }
     }
     private func reload() {
