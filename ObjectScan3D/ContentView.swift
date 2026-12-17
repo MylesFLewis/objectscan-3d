@@ -2,46 +2,52 @@ import SwiftUI
 import RealityKit
 
 struct ContentView: View {
-    private var captureSupported: Bool {
-        ObjectCaptureSession.isSupported
-    }
-
+    @State private var showScanner = false
+    @State private var models: [URL] = []
     var body: some View {
         NavigationStack {
-            VStack(spacing: 24) {
-                Image(systemName: "cube.transparent")
-                    .font(.system(size: 80, weight: .light))
-                    .foregroundStyle(.tint)
-                    .accessibilityHidden(true)
-
-                Text("ObjectScan 3D")
-                    .font(.largeTitle.bold())
-
-                Text("Native object scanning and CAD export")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-
-                Label(
-                    captureSupported
-                        ? "Object Capture is available on this device"
-                        : "Object Capture is not available on this device",
-                    systemImage: captureSupported ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
-                )
-                .foregroundStyle(captureSupported ? .green : .orange)
-                .multilineTextAlignment(.center)
-                .padding()
-
-                Text("Version 0.0.1 — build and device compatibility test")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(spacing: 20) {
+                    Image(systemName: "cube.transparent")
+                        .font(.system(size: 64)).foregroundStyle(.blue)
+                    Text("ObjectScan 3D").font(.largeTitle.bold())
+                    Label(ObjectCaptureSession.isSupported ? "Object Capture is available" : "Object Capture is unavailable",
+                          systemImage: ObjectCaptureSession.isSupported ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                        .foregroundStyle(ObjectCaptureSession.isSupported ? .green : .orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button { showScanner = true } label: {
+                        Label("New Scan", systemImage: "camera.viewfinder").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!ObjectCaptureSession.isSupported || !PhotogrammetrySession.isSupported)
+                    if !PhotogrammetrySession.isSupported {
+                        Text("On-device reconstruction is unavailable.").foregroundStyle(.secondary)
+                    }
+                    Divider()
+                    Text("Saved scans").font(.headline)
+                    if models.isEmpty { Text("No scans yet").foregroundStyle(.secondary) }
+                    ForEach(models, id: \.self) { url in
+                        ShareLink(item: url) {
+                            Label(url.deletingLastPathComponent().lastPathComponent, systemImage: "square.and.arrow.up")
+                        }
+                    }
+                    Text("Version 0.1.0").font(.footnote).foregroundStyle(.secondary)
+                }.padding(24)
             }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .navigationTitle("ObjectScan")
+            .navigationTitle("Scanner")
+            .navigationBarTitleDisplayMode(.inline)
+            .onAppear(perform: reload)
+            .fullScreenCover(isPresented: $showScanner, onDismiss: reload) {
+                ScannerView()
+            }
         }
     }
-}
 
-#Preview {
-    ContentView()
+    private func reload() {
+        let root = URL.documentsDirectory.appendingPathComponent("Scans", isDirectory: true)
+        models = ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
+            .map { $0.appendingPathComponent("model.usdz") }
+            .filter { FileManager.default.fileExists(atPath: $0.path) }
+            .sorted { $0.path > $1.path }
+    }
 }
