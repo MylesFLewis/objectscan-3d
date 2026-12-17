@@ -4,6 +4,7 @@ import QuickLookThumbnailing
 
 struct ContentView: View {
     @State private var scanMode: ScanMode?
+    @State private var profile: ReconstructionProfile = .standard
     @State private var models: [URL] = []
     var body: some View {
         NavigationStack {
@@ -28,6 +29,15 @@ struct ContentView: View {
                     Label(ObjectCaptureSession.isSupported && PhotogrammetrySession.isSupported ? "Scanning available" : "Scanning unavailable", systemImage: "info.circle")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                Section("Reconstruction") {
+                    Picker("Processing", selection: $profile) {
+                        ForEach(ReconstructionProfile.allCases) { option in
+                            Text(option.rawValue).tag(option)
+                        }
+                    }
+                    Text(profile.explanation).font(.caption).foregroundStyle(.secondary)
+                    Text("Both options use the same native iPhone mesh detail.").font(.caption).foregroundStyle(.secondary)
+                }
                 Section("Saved scans") {
                     if models.isEmpty { Text("No scans yet").foregroundStyle(.secondary) }
                     ForEach(models, id: \.self) { url in
@@ -44,11 +54,11 @@ struct ContentView: View {
                         }
                     }
                 }
-                Section { Text("Version 0.3.0").font(.caption).foregroundStyle(.secondary) }
+                Section { Text("Version 0.4.0").font(.caption).foregroundStyle(.secondary) }
             }
             .navigationTitle("ObjectScan 3D")
             .onAppear(perform: reload)
-            .fullScreenCover(item: $scanMode, onDismiss: reload) { mode in ScannerView(mode: mode) }
+            .fullScreenCover(item: $scanMode, onDismiss: reload) { mode in ScannerView(mode: mode, profile: profile) }
         }
     }
     private func reload() {

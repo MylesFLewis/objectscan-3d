@@ -2,6 +2,15 @@ import SwiftUI
 import RealityKit
 import AVFoundation
 
+enum ReconstructionProfile: String, CaseIterable, Identifiable {
+    case standard = "Standard"
+    case enhanced = "Enhanced"
+    var id: String { rawValue }
+    var explanation: String {
+        self == .standard ? "Default feature detection." : "More sensitive feature detection for challenging surfaces; may take longer."
+    }
+}
+
 enum ScanMode: String, Identifiable {
     case guided, freeform
     var id: String { rawValue }
@@ -16,14 +25,14 @@ final class ScanController: ObservableObject {
     @Published var model: URL?
     @Published var error: String?
     @Published var reconstructing = false
-    @Published var quality: PhotogrammetrySession.Request.Detail = .reduced
+    let profile: ReconstructionProfile
     @Published var photoCount = 0
     @Published var passComplete = false
     @Published var pass = 1
     @Published var canCapturePhoto = false
     let mode: ScanMode
 
-    init(mode: ScanMode = .guided) { self.mode = mode }
+    init(mode: ScanMode = .guided, profile: ReconstructionProfile = .standard) { self.mode = mode; self.profile = profile }
     private var folder: URL?
     private var images: URL?
     private var photogrammetry: PhotogrammetrySession?
@@ -83,9 +92,11 @@ final class ScanController: ObservableObject {
         defer { reconstructing = false }
         let destination = folder.appendingPathComponent("model.usdz")
         do {
-            let session = try PhotogrammetrySession(input: images)
+            var configuration = PhotogrammetrySession.Configuration()
+            if profile == .enhanced { configuration.featureSensitivity = .high }
+            let session = try PhotogrammetrySession(input: images, configuration: configuration)
             photogrammetry = session
-            try session.process(requests: [.modelFile(url: destination, detail: quality)])
+            try session.process(requests: [.modelFile(url: destination, detail: .reduced)])
             for try await output in session.outputs {
                 guard !cancelled, !Task.isCancelled else { session.cancel(); return }
                 switch output {
@@ -138,9 +149,9 @@ struct ScannerView: View {
     private let mode: ScanMode
     @State private var confirmEarlyFinish = false
 
-    init(mode: ScanMode = .guided) {
+    init(mode: ScanMode = .guided, profile: ReconstructionProfile = .standard) {
         self.mode = mode
-        _controller = StateObject(wrappedValue: ScanController(mode: mode))
+        _controller = StateObject(wrappedValue: ScanController(mode: mode, profile: profile))
     }
     @State private var showDetails = false
     @State private var returnToLibrary = false
@@ -191,6 +202,7 @@ struct ScannerView: View {
                 ProgressView(value: controller.progress)
                 Text("\(Int(controller.progress * 100))%")
                 Text(controller.phase).multilineTextAlignment(.center)
+                Text(controller.profile.rawValue + " reconstruction").font(.caption).foregroundStyle(.secondary)
                 Text("Keep the app open until processing finishes.").font(.footnote)
                 Spacer()
             } else if let session = controller.capture {
