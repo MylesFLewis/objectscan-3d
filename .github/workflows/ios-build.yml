@@ -2,7 +2,7 @@ name: iOS Build
 
 on:
   push:
-    branches: [main, diagnostic/thumbnails-c]
+    branches: [main, diagnostic/viewer-d]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -56,6 +56,6 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ObjectScan3D-v${{ steps.package.outputs.version }}-diagnostic-C-ios-unsigned
+          name: ObjectScan3D-v${{ steps.package.outputs.version }}-diagnostic-D-ios-unsigned
           path: build/artifact/
           if-no-files-found: error

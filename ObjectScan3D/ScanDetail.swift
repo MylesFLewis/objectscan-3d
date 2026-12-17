@@ -1,4 +1,5 @@
 import SwiftUI
+import SceneKit
 import UniformTypeIdentifiers
 
 enum ScanInfo {
@@ -28,9 +29,21 @@ struct ScanDetail: View {
     @State private var rename = false
     @State private var delete = false
     @State private var error: String?
+    @State private var scene: SCNScene?
+    @State private var mode = "Textured"
     var body: some View {
         VStack(spacing: 12) {
-            Image(systemName: "cube").font(.largeTitle)
+            if let scene {
+                SceneView(scene: scene, options: [.allowsCameraControl, .autoenablesDefaultLighting])
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Picker("Display", selection: $mode) {
+                    Text("Textured").tag("Textured")
+                    Text("Solid").tag("Solid")
+                    Text("Wireframe").tag("Wireframe")
+                }.pickerStyle(.segmented)
+            } else {
+                ContentUnavailableView("Model preview unavailable", systemImage: "cube")
+            }
             Text(name).font(.headline).lineLimit(2)
             Text(ScanInfo.summary(url)).font(.caption).foregroundStyle(.secondary)
             HStack {
@@ -45,7 +58,8 @@ struct ScanDetail: View {
         }
         .padding()
         .navigationTitle("Scan details").navigationBarTitleDisplayMode(.inline)
-        .onAppear { name = ScanInfo.name(url) }
+        .onAppear { name = ScanInfo.name(url); loadScene() }
+        .onChange(of: mode) { _, _ in loadScene() }
         .alert("Rename scan", isPresented: $rename) {
             TextField("Name", text: $draft)
             Button("Save") {
@@ -65,5 +79,20 @@ struct ScanDetail: View {
         .alert("Scan error", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }
         } message: { Text(error ?? "") }
+    }
+    private func loadScene() {
+        do {
+            let loaded = try SCNScene(url: url, options: nil)
+            if mode != "Textured" {
+                loaded.rootNode.enumerateChildNodes { node, _ in
+                    guard let geometry = node.geometry else { return }
+                    let material = SCNMaterial()
+                    material.diffuse.contents = UIColor.lightGray
+                    material.fillMode = mode == "Wireframe" ? .lines : .fill
+                    geometry.materials = Array(repeating: material, count: max(1, geometry.materials.count))
+                }
+            }
+            scene = loaded
+        } catch { scene = nil }
     }
 }
