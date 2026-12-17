@@ -23,5 +23,7 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: ObjectScan 3D
         INFOPLIST_KEY_NSCameraUsageDescription: ObjectScan 3D needs the camera to scan physical objects.
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIRequiresFullScreen: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
         ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
         IPHONEOS_DEPLOYMENT_TARGET: "17.0"
