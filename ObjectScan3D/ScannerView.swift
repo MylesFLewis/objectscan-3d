@@ -132,7 +132,6 @@ struct ScannerView: View {
             } else if let session = controller.capture {
                 ObjectCaptureView(session: session)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
-                    .task { await controller.observe(session) }
                 Text(controller.phase).multilineTextAlignment(.center)
                 controls(session)
             } else {
@@ -143,6 +142,9 @@ struct ScannerView: View {
         }
         .padding()
         .task { await controller.prepare() }
+        .task(id: controller.capture != nil) {
+            if let session = controller.capture { await controller.observe(session) }
+        }
         .interactiveDismissDisabled()
     }
 
