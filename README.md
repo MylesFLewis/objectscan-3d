@@ -15,3 +15,7 @@ v0.0.1 was successfully launched on the physical iPhone and reported Object Capt
 ## First scan
 
 Use a matte, textured object in even lighting. Tap New Scan, Detect object, Start scanning, move slowly around the object and tap Finish scan. Keep the app open during reconstruction. Share the USDZ model when complete.
+
+## v0.2.0 — device testing pending
+
+Adds compact scan library, thumbnails, rename/delete, interactive SceneKit preview with textured/solid/wireframe modes, compact completion screen, photo count and additional scan passes. Existing scan folders are unchanged. Reconstruction remains reduced detail pending device quality support validation. Native iOS share sheet sizing is system controlled.

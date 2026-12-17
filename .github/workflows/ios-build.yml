@@ -38,16 +38,32 @@ jobs:
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
-      - name: Package unsigned IPA
+      - name: Inspect compiled application
         run: |
+          set -euo pipefail
+          app=build/DerivedData/Build/Products/Debug-iphoneos/ObjectScan3D.app
+          file "$app/ObjectScan3D"
+          otool -L "$app/ObjectScan3D"
+          find "$app" -type f -print
+      - name: Package unsigned IPA
+        id: package
+        run: |
+          set -euo pipefail
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' build/DerivedData/Build/Products/Debug-iphoneos/ObjectScan3D.app/Info.plist)
+          [[ "$version" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          ipa="ObjectScan3D-v${version}-unsigned.ipa"
           mkdir -p build/artifact build/ipa/Payload
           ditto build/DerivedData/Build/Products/Debug-iphoneos/ObjectScan3D.app build/ipa/Payload/ObjectScan3D.app
           cd build/ipa
-          zip -qry ../artifact/ObjectScan3D-unsigned.ipa Payload
-          unzip -t ../artifact/ObjectScan3D-unsigned.ipa
+          zip -qry "../artifact/$ipa" Payload
+          unzip -t "../artifact/$ipa"
+          cd ../artifact
+          shasum -a 256 "$ipa" > "$ipa.sha256"
+          shasum -a 256 -c "$ipa.sha256"
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: objectscan3d-ios-unsigned
-          path: build/artifact/ObjectScan3D-unsigned.ipa
+          name: ObjectScan3D-v${{ steps.package.outputs.version }}-ios-unsigned
+          path: build/artifact/
           if-no-files-found: error
