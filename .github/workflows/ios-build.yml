@@ -1,0 +1,47 @@
+name: iOS Build
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Compile iOS app (unsigned)
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Compile for generic iOS device
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ObjectScan3D.xcodeproj \
+            -scheme ObjectScan3D \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package unsigned application for future signing tests
+        run: |
+          mkdir -p build/artifact
+          cd build/DerivedData/Build/Products/Debug-iphoneos
+          zip -qry ../../../../artifact/ObjectScan3D-unsigned.zip ObjectScan3D.app
+      - name: Upload unsigned build
+        uses: actions/upload-artifact@v4
+        with:
+          name: objectscan3d-ios-unsigned
+          path: build/artifact/ObjectScan3D-unsigned.zip
+          if-no-files-found: error
