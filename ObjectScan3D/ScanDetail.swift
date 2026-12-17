@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 enum ScanInfo {
     static func date(_ url: URL) -> Date {
-        (try? url.resourceValues(forKeys: [.creationDate]).creationDate) ?? .distantPast
+        (try? url.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
     }
     static func name(_ url: URL) -> String {
         let metadata = url.deletingLastPathComponent().appendingPathComponent("name.txt")
