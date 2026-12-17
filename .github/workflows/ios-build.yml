@@ -38,6 +38,13 @@ jobs:
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
+      - name: Inspect compiled application
+        run: |
+          set -euo pipefail
+          app=build/DerivedData/Build/Products/Debug-iphoneos/ObjectScan3D.app
+          file "$app/ObjectScan3D"
+          otool -L "$app/ObjectScan3D"
+          find "$app" -type f -print
       - name: Package unsigned IPA
         id: package
         run: |
@@ -53,6 +60,7 @@ jobs:
           unzip -t "../artifact/$ipa"
           cd ../artifact
           shasum -a 256 "$ipa" > "$ipa.sha256"
+          shasum -a 256 -c "$ipa.sha256"
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
