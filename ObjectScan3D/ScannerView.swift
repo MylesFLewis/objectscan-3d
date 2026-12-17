@@ -10,6 +10,10 @@ final class ScanController: ObservableObject {
     @Published var model: URL?
     @Published var error: String?
     @Published var reconstructing = false
+    @Published var quality: PhotogrammetrySession.Request.Detail = .reduced
+    @Published var photoCount = 0
+    @Published var passComplete = false
+    @Published var pass = 1
     private var folder: URL?
     private var images: URL?
     private var photogrammetry: PhotogrammetrySession?
@@ -65,7 +69,7 @@ final class ScanController: ObservableObject {
         do {
             let session = try PhotogrammetrySession(input: images)
             photogrammetry = session
-            try session.process(requests: [.modelFile(url: destination, detail: .reduced)])
+            try session.process(requests: [.modelFile(url: destination, detail: quality)])
             for try await output in session.outputs {
                 guard !cancelled, !Task.isCancelled else { session.cancel(); return }
                 switch output {
@@ -91,6 +95,18 @@ final class ScanController: ObservableObject {
         }
     }
 
+    func updateCaptureStatus() {
+        guard let capture else { return }
+        photoCount = capture.numberOfShotsTaken
+        passComplete = capture.userCompletedScanPass
+    }
+
+    func nextPass() {
+        capture?.beginNewScanPass()
+        pass += 1
+        passComplete = false
+    }
+
     func cancel() {
         cancelled = true
         if reconstructing { photogrammetry?.cancel() }
@@ -101,6 +117,7 @@ final class ScanController: ObservableObject {
 struct ScannerView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var controller = ScanController()
+    @State private var showDetails = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -117,10 +134,12 @@ struct ScannerView: View {
                 ContentUnavailableView("Scan failed", systemImage: "exclamationmark.triangle", description: Text(error))
             } else if let model = controller.model {
                 Spacer()
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(.green)
-                Text("Scan complete").font(.title.bold())
-                ShareLink(item: model) { Label("Share USDZ model", systemImage: "square.and.arrow.up") }
-                    .buttonStyle(.borderedProminent)
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 36)).foregroundStyle(.green)
+                Text("Scan saved").font(.headline)
+                Text(ScanInfo.summary(model)).font(.caption).foregroundStyle(.secondary)
+                Button("View model") { showDetails = true }.buttonStyle(.borderedProminent).controlSize(.regular)
+                ShareLink(item: model) { Label("Export USDZ", systemImage: "square.and.arrow.up") }.buttonStyle(.bordered).controlSize(.regular)
+                    .sheet(isPresented: $showDetails) { NavigationStack { ScanDetail(url: model, allowDelete: false) } }
                 Spacer()
             } else if controller.reconstructing {
                 Spacer()
@@ -132,7 +151,12 @@ struct ScannerView: View {
             } else if let session = controller.capture {
                 ObjectCaptureView(session: session)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
-                Text(controller.phase).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(controller.phase).font(.subheadline).multilineTextAlignment(.center)
+                if case .capturing = session.state {
+                    Text("Pass \(controller.pass) · \(controller.photoCount) photos").font(.caption)
+                    if controller.passComplete { Text("Pass complete — change elevation for the next pass.").font(.caption).foregroundStyle(.green) }
+                }
                 controls(session)
             } else {
                 Spacer()
@@ -140,8 +164,15 @@ struct ScannerView: View {
                 Spacer()
             }
         }
-        .padding()
+        .padding(12)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .task { await controller.prepare() }
+        .task {
+            while !Task.isCancelled {
+                controller.updateCaptureStatus()
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
         .task(id: controller.capture != nil) {
             if let session = controller.capture { await controller.observe(session) }
         }
@@ -158,8 +189,10 @@ struct ScannerView: View {
             Button("Start scanning") { session.startCapturing() }
                 .buttonStyle(.borderedProminent)
         case .capturing:
-            Button("Finish scan") { session.finish() }
-                .buttonStyle(.borderedProminent)
+            HStack {
+                Button("Next pass") { controller.nextPass() }.buttonStyle(.bordered).disabled(!controller.passComplete)
+                Button("Finish scan") { session.finish() }.buttonStyle(.borderedProminent)
+            }
         default:
             ProgressView()
         }
