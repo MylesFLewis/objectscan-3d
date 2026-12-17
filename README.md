@@ -23,3 +23,8 @@ Adds compact scan library, thumbnails, rename/delete, interactive SceneKit previ
 ## v0.3.0 — freeform area scanning (device testing pending)
 
 Adds a separate freeform option on iOS 18 and later using Apple's native Area Mode, skipping bounding-box detection. Automatic capture and manual photo requests, photo count, optional early-finish confirmation below 20 photos (a heuristic, not a guaranteed minimum), and finish without a full orbit. Guided mode remains available with its existing passes. Both modes retain local USDZ reconstruction at reduced detail and the existing scan library. Freeform reconstructs accessible surfaces; background may be included and hidden geometry cannot be measured. Test guided mode regression, freeform partial capture of a mounted object, manual capture, early finish, cancellation, model viewing and preservation of saved scans on device.
+
+
+## v0.4.0 — Reconstruction profiles
+
+Choose Standard (default) or Enhanced feature detection before scanning. Enhanced uses RealityKit high feature sensitivity for difficult images and may take longer. Both profiles retain the native iOS reduced mesh detail; higher mesh detail requires a separate reconstruction engine or supported Mac. Existing scans remain unchanged.
