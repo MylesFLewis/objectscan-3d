@@ -117,9 +117,10 @@ struct ScannerView: View {
                 ContentUnavailableView("Scan failed", systemImage: "exclamationmark.triangle", description: Text(error))
             } else if let model = controller.model {
                 Spacer()
-                Image(systemName: "checkmark.circle.fill").font(.system(size: 64)).foregroundStyle(.green)
-                Text("Scan complete").font(.title.bold())
-                ShareLink(item: model) { Label("Share USDZ model", systemImage: "square.and.arrow.up") }
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 36)).foregroundStyle(.green)
+                Text("Scan saved").font(.headline)
+                Text(ScanInfo.summary(model)).font(.caption).foregroundStyle(.secondary)
+                ShareLink(item: model) { Label("Export USDZ", systemImage: "square.and.arrow.up") }
                     .buttonStyle(.borderedProminent)
                 Spacer()
             } else if controller.reconstructing {
