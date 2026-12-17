@@ -1,5 +1,6 @@
 import SwiftUI
 import RealityKit
+import QuickLookThumbnailing
 
 struct ContentView: View {
     @State private var showScanner = false
@@ -21,7 +22,7 @@ struct ContentView: View {
                             ScanDetail(url: url, onChange: reload)
                         } label: {
                             HStack {
-                                Image(systemName: "cube").frame(width: 40, height: 40)
+                                ScanThumbnail(url: url)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(ScanInfo.name(url)).lineLimit(1)
                                     Text(ScanInfo.summary(url)).font(.caption).foregroundStyle(.secondary)
@@ -30,7 +31,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                Section { Text("Diagnostic B").font(.caption).foregroundStyle(.secondary) }
+                Section { Text("Diagnostic C").font(.caption).foregroundStyle(.secondary) }
             }
             .navigationTitle("ObjectScan 3D")
             .onAppear(perform: reload)
@@ -43,5 +44,22 @@ struct ContentView: View {
             .map { $0.appendingPathComponent("model.usdz") }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
             .sorted { ScanInfo.date($0) > ScanInfo.date($1) }
+    }
+}
+
+struct ScanThumbnail: View {
+    let url: URL
+    @State private var thumbnail: UIImage?
+    var body: some View {
+        Group {
+            if let thumbnail { Image(uiImage: thumbnail).resizable().scaledToFit() }
+            else { Image(systemName: "cube").foregroundStyle(.secondary) }
+        }.frame(width: 56, height: 56)
+        .task(id: url) {
+            let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 112, height: 112), scale: 2, representationTypes: .all)
+            if let result = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request) {
+                thumbnail = result.uiImage
+            }
+        }
     }
 }
