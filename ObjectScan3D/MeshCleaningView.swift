@@ -183,7 +183,7 @@ struct MeshCleaningView: View {
         guard changed > 0, !unsupported else {
             throw NSError(domain: "MeshCleaner", code: 1, userInfo: [NSLocalizedDescriptionKey: "This model contains an unsupported mesh format. The original has not been changed."])
         }
-        diagnostics = "Unique vertices: \(vertices) · Protected: \(fixed) · Moved: \(moved) · Max local displacement: \(String(format: \"%.6f\", maximum))"
+        diagnostics = "Unique vertices: \(vertices) · Protected: \(fixed) · Moved: \(moved) · Max local displacement: \(String(format: "%.6f", maximum))"
         return result
     }
     private func preview() {
