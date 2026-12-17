@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     name: Compile iOS app (unsigned)
-    runs-on: macos-26
+    runs-on: macos-26-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
