@@ -28,3 +28,8 @@ Adds a separate freeform option on iOS 18 and later using Apple's native Area Mo
 ## v0.4.0 — Reconstruction profiles
 
 Choose Standard (default) or Enhanced feature detection before scanning. Enhanced uses RealityKit high feature sensitivity for difficult images and may take longer. Both profiles retain the native iOS reduced mesh detail; higher mesh detail requires a separate reconstruction engine or supported Mac. Existing scans remain unchanged.
+
+
+## v0.5.0 — Mesh cleaning
+
+Experimental adjustable triangle-mesh smoothing, optional sharp-edge preservation, solid preview, original comparison and separate cleaned USDZ export. Original scans retained. New scans record photo count, profile and processing time. Unsupported mesh formats fail safely. Device testing required.
