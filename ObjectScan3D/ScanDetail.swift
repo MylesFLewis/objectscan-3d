@@ -31,6 +31,7 @@ struct ScanDetail: View {
     @State private var error: String?
     @State private var scene: SCNScene?
     @State private var mode = "Textured"
+    @State private var cleaning = false
     var body: some View {
         VStack(spacing: 12) {
             if let scene {
@@ -46,6 +47,10 @@ struct ScanDetail: View {
             }
             Text(name).font(.headline).lineLimit(2)
             Text(ScanInfo.summary(url)).font(.caption).foregroundStyle(.secondary)
+            if let data = try? Data(contentsOf: url.deletingLastPathComponent().appendingPathComponent("scan-metadata.json")), let metadata = try? JSONDecoder().decode([String: String].self, from: data) {
+                Text(metadata.keys.sorted().map { "\($0): \(metadata[$0] ?? "")" }.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)
+            }
+            Button { cleaning = true } label: { Label("Clean mesh", systemImage: "wand.and.stars") }.buttonStyle(.bordered)
             HStack {
                 Button { draft = name; rename = true } label: { Label("Rename", systemImage: "pencil") }
                 Spacer()
@@ -58,6 +63,7 @@ struct ScanDetail: View {
         }
         .padding()
         .navigationTitle("Scan details").navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $cleaning) { NavigationStack { MeshCleaningView(url: url) } }
         .onAppear { name = ScanInfo.name(url); loadScene() }
         .onChange(of: mode) { _, _ in loadScene() }
         .alert("Rename scan", isPresented: $rename) {

@@ -87,6 +87,7 @@ final class ScanController: ObservableObject {
 
     private func reconstruct() async {
         guard !cancelled, !reconstructing, let images, let folder else { return }
+        let started = Date()
         reconstructing = true
         phase = "Reconstructing model on iPhone…"
         defer { reconstructing = false }
@@ -110,6 +111,8 @@ final class ScanController: ObservableObject {
                         error = "Reconstruction completed without a model."
                         return
                     }
+                    let metadata: [String: String] = ["Photos": String(photoCount), "Profile": profile.rawValue, "Processing seconds": String(Int(Date().timeIntervalSince(started)))]
+                    if let data = try? JSONEncoder().encode(metadata) { try? data.write(to: folder.appendingPathComponent("scan-metadata.json"), options: .atomic) }
                     model = destination
                     phase = "Scan complete"
                     return

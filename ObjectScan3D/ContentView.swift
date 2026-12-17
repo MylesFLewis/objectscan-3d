@@ -54,7 +54,7 @@ struct ContentView: View {
                         }
                     }
                 }
-                Section { Text("Version 0.4.0").font(.caption).foregroundStyle(.secondary) }
+                Section { Text("Version 0.5.0").font(.caption).foregroundStyle(.secondary) }
             }
             .navigationTitle("ObjectScan 3D")
             .onAppear(perform: reload)
