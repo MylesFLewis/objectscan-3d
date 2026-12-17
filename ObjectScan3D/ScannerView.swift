@@ -143,6 +143,7 @@ struct ScannerView: View {
         _controller = StateObject(wrappedValue: ScanController(mode: mode))
     }
     @State private var showDetails = false
+    @State private var returnToLibrary = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -164,7 +165,26 @@ struct ScannerView: View {
                 Text(ScanInfo.summary(model)).font(.caption).foregroundStyle(.secondary)
                 Button("View model") { showDetails = true }.buttonStyle(.borderedProminent).controlSize(.regular)
                 ShareLink(item: model) { Label("Export USDZ", systemImage: "square.and.arrow.up") }.buttonStyle(.bordered).controlSize(.regular)
-                    .sheet(isPresented: $showDetails) { NavigationStack { ScanDetail(url: model, allowDelete: false) } }
+                    .sheet(isPresented: $showDetails, onDismiss: {
+                        if returnToLibrary { dismiss() }
+                    }) {
+                        NavigationStack {
+                            ScanDetail(url: model, allowDelete: false)
+                                .toolbar {
+                                    ToolbarItem(placement: .topBarLeading) {
+                                        Button { showDetails = false } label: {
+                                            Label("Back", systemImage: "chevron.left")
+                                        }
+                                    }
+                                    ToolbarItem(placement: .topBarTrailing) {
+                                        Button("Done") {
+                                            returnToLibrary = true
+                                            showDetails = false
+                                        }
+                                    }
+                                }
+                        }
+                    }
                 Spacer()
             } else if controller.reconstructing {
                 Spacer()
