@@ -5,7 +5,7 @@ import simd
 // Smooth only triangle meshes with supported Float32 positions.
 // Keep boundary and sharp-feature vertices fixed in preserve-edges mode.
 enum MeshCleaner {
-    static func smooth(_ geometry: SCNGeometry, strength: Float, preserveEdges: Bool) -> SCNGeometry? {
+    static func smooth(_ geometry: SCNGeometry, strength: Float, preserveEdges: Bool) -> (SCNGeometry, Int, Int, Int, Float)? {
         guard let source = geometry.sources(for: .vertex).first,
               source.usesFloatComponents, source.bytesPerComponent == 4,
               source.componentsPerVector == 3, source.vectorCount > 0,
@@ -24,12 +24,22 @@ enum MeshCleaner {
             guard p.x.isFinite, p.y.isFinite, p.z.isFinite else { return nil }
             points.append(p)
         }
+        let originalPoints = points
+        var unique = [SIMD3<Float>]()
+        var lookup = [SIMD3<Float>: Int]()
+        var remap = [Int]()
+        for p in points {
+            if let index = lookup[p] { remap.append(index) }
+            else { let index = unique.count; lookup[p] = index; unique.append(p); remap.append(index) }
+        }
+        points = unique
+        let weldedCount = points.count
         struct Edge: Hashable {
             let a: Int
             let b: Int
             init(_ x: Int, _ y: Int) { a = min(x,y); b = max(x,y) }
         }
-        var neighbors = Array(repeating: Set<Int>(), count: count)
+        var neighbors = Array(repeating: Set<Int>(), count: weldedCount)
         var edges = [Edge: [SIMD3<Float>]]()
         var triangles = [SIMD3<Int>]()
         for element in geometry.elements {
@@ -45,8 +55,8 @@ enum MeshCleaner {
                 }
             }
             for i in stride(from: 0, to: indices.count, by: 3) {
-                let a = indices[i], b = indices[i+1], c = indices[i+2]
-                guard a < count, b < count, c < count else { return nil }
+                guard indices[i] < count, indices[i+1] < count, indices[i+2] < count else { return nil }
+                let a = remap[indices[i]], b = remap[indices[i+1]], c = remap[indices[i+2]]
                 guard a != b, b != c, a != c else { continue }
                 let cross = simd_cross(points[b]-points[a], points[c]-points[a])
                 let length = simd_length(cross)
@@ -68,8 +78,8 @@ enum MeshCleaner {
         }
         let amount = min(max(strength,0),1)
         // Alternating positive and negative passes reduce shrinkage.
-        for _ in 0..<8 {
-            for factor in [Float(0.5)*amount, Float(-0.53)*amount] {
+        for _ in 0..<Int(ceil(32 * amount)) {
+            for factor in [Float(0.55), Float(-0.40)] {
                 var next = points
                 for i in points.indices where !fixed.contains(i) && !neighbors[i].isEmpty {
                     let mean = neighbors[i].reduce(SIMD3<Float>.zero) { $0 + points[$1] } / Float(neighbors[i].count)
@@ -78,20 +88,25 @@ enum MeshCleaner {
                 points = next
             }
         }
-        var normals = Array(repeating: SIMD3<Float>.zero, count: count)
+        var normals = Array(repeating: SIMD3<Float>.zero, count: weldedCount)
         for t in triangles {
             let n = simd_cross(points[t.y]-points[t.x], points[t.z]-points[t.x])
             normals[t.x] += n; normals[t.y] += n; normals[t.z] += n
         }
-        let vertices = points.map { SCNVector3($0.x,$0.y,$0.z) }
-        let normalVectors = normals.map { n -> SCNVector3 in
+        let vertices = remap.map { let p = points[$0]; return SCNVector3(p.x,p.y,p.z) }
+        let normalVectors = remap.map { index -> SCNVector3 in
+            let n = normals[index]
             let v = simd_length(n) > 0 ? simd_normalize(n) : SIMD3<Float>(0,1,0)
             return SCNVector3(v.x,v.y,v.z)
         }
-        let sources = geometry.sources.filter { $0.semantic != .vertex && $0.semantic != .normal && $0.semantic != .tangent }
+        let sources: [SCNGeometrySource] = []
         let result = SCNGeometry(sources: sources + [SCNGeometrySource(vertices: vertices), SCNGeometrySource(normals: normalVectors)], elements: geometry.elements)
-        result.materials = geometry.materials
-        return result
+        let material = SCNMaterial()
+        material.diffuse.contents = UIColor.lightGray
+        material.isDoubleSided = true
+        result.materials = Array(repeating: material, count: max(1, geometry.materials.count))
+        let distances = remap.enumerated().map { simd_length(points[$0.element] - originalPoints[$0.offset]) }
+        return (result, weldedCount, fixed.count, distances.filter { $0 > 0.000001 }.count, distances.max() ?? 0)
     }
 }
 
@@ -104,8 +119,11 @@ struct MeshCleaningView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var previewReady = false
+    @State private var cleanedScene: SCNScene?
+    @State private var diagnostics = ""
+    @State private var saved = false
     @Environment(\.dismiss) private var dismiss
-    private var editedURL: URL { url.deletingLastPathComponent().appendingPathComponent("cleaned.usdz") }
+    private var editedURL: URL { url.deletingLastPathComponent().appendingPathComponent("cleaned.obj") }
 
     var body: some View {
         VStack {
@@ -122,17 +140,18 @@ struct MeshCleaningView: View {
             Slider(value: $strength, in: 0...1).disabled(busy)
             Toggle("Preserve sharp edges", isOn: $preserveEdges).disabled(busy)
             if busy { ProgressView("Processing mesh…") }
+            Text(diagnostics).font(.caption2).foregroundStyle(.secondary)
             Button("Update preview") { preview() }.buttonStyle(.borderedProminent).disabled(busy)
             Button("Save cleaned copy") { save() }.buttonStyle(.bordered).disabled(busy || !previewReady || original)
-            if FileManager.default.fileExists(atPath: editedURL.path) {
-                ShareLink(item: editedURL) { Label("Export cleaned USDZ", systemImage: "square.and.arrow.up") }
+            if saved || FileManager.default.fileExists(atPath: editedURL.path) {
+                ShareLink(item: editedURL) { Label("Export cleaned OBJ", systemImage: "square.and.arrow.up") }
             }
             Text("Original scan is retained. Preview uses solid shading. Saving replaces only the previous cleaned copy.").font(.caption).foregroundStyle(.secondary)
         }.padding()
         .navigationTitle("Mesh cleaning").navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.disabled(busy) } }
         .onAppear { loadOriginal() }
-        .onChange(of: original) { _, value in if value { loadOriginal() } else { preview() } }
+        .onChange(of: original) { _, value in if value { loadOriginal() } else { scene = cleanedScene } }
         .onChange(of: strength) { _, _ in previewReady = false }
         .onChange(of: preserveEdges) { _, _ in previewReady = false }
         .alert("Mesh cleaning", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") { error = nil } } message: { Text(error ?? "") }
@@ -152,15 +171,19 @@ struct MeshCleaningView: View {
         let result = try SCNScene(url: url, options: nil)
         var changed = 0
         var unsupported = false
+        var vertices = 0, fixed = 0, moved = 0
+        var maximum: Float = 0
         result.rootNode.enumerateChildNodes { node, _ in
             guard let geometry = node.geometry else { return }
             if let cleaned = MeshCleaner.smooth(geometry, strength: Float(strength), preserveEdges: preserveEdges) {
-                node.geometry = cleaned; changed += 1
+                node.geometry = cleaned.0; changed += 1
+                vertices += cleaned.1; fixed += cleaned.2; moved += cleaned.3; maximum = max(maximum, cleaned.4)
             } else { unsupported = true }
         }
         guard changed > 0, !unsupported else {
             throw NSError(domain: "MeshCleaner", code: 1, userInfo: [NSLocalizedDescriptionKey: "This model contains an unsupported mesh format. The original has not been changed."])
         }
+        diagnostics = "Unique vertices: \(vertices) · Protected: \(fixed) · Moved: \(moved) · Max local displacement: \(String(format: \"%.6f\", maximum))"
         return result
     }
     private func preview() {
@@ -171,7 +194,7 @@ struct MeshCleaningView: View {
             defer { busy = false }
             do {
                 let result = try build()
-                shade(result)
+                cleanedScene = result
                 scene = result
                 previewReady = true
                 original = false
@@ -179,22 +202,52 @@ struct MeshCleaningView: View {
         }
     }
     private func save() {
+        guard let cleanedScene, previewReady else { return }
         busy = true
         Task { @MainActor in
             await Task.yield()
             defer { busy = false }
-            let temp = url.deletingLastPathComponent().appendingPathComponent("cleaned-" + UUID().uuidString + ".usdz")
-            defer { try? FileManager.default.removeItem(at: temp) }
             do {
-                let result = try build()
-                guard result.write(to: temp, options: nil, delegate: nil, progressHandler: nil) else {
-                    throw NSError(domain: "MeshCleaner", code: 2, userInfo: [NSLocalizedDescriptionKey: "Could not export cleaned USDZ."])
+                // Write plain geometry directly, avoiding SceneKit USDZ serialization.
+                var output = "# ObjectScan 3D cleaned geometry\n"
+                var base = 1
+                var failure = false
+                cleanedScene.rootNode.enumerateChildNodes { node, _ in
+                    guard let g = node.geometry, let v = g.sources(for: .vertex).first else { return }
+                    guard v.usesFloatComponents, v.bytesPerComponent == 4, v.componentsPerVector == 3 else { failure = true; return }
+                    for i in 0..<v.vectorCount {
+                        let offset = v.dataOffset + i*v.dataStride
+                        guard offset >= 0, offset+12 <= v.data.count else { failure = true; return }
+                        let p = v.data.withUnsafeBytes { b in
+                            SCNVector3(b.loadUnaligned(fromByteOffset: offset, as: Float.self), b.loadUnaligned(fromByteOffset: offset+4, as: Float.self), b.loadUnaligned(fromByteOffset: offset+8, as: Float.self))
+                        }
+                        let w = node.convertPosition(p, to: nil)
+                        output += "v \(w.x) \(w.y) \(w.z)\n"
+                    }
+                    for e in g.elements {
+                        let size = e.bytesPerIndex
+                        guard e.primitiveType == .triangles, [1,2,4].contains(size), e.data.count >= e.primitiveCount*3*size else { failure = true; return }
+                        for i in 0..<e.primitiveCount {
+                            let indices = e.data.withUnsafeBytes { b in
+                                (0..<3).map { j -> Int in
+                                    let offset = (i*3+j)*size
+                                    switch size {
+                                    case 1: return Int(b.loadUnaligned(fromByteOffset: offset, as: UInt8.self))
+                                    case 2: return Int(b.loadUnaligned(fromByteOffset: offset, as: UInt16.self))
+                                    default: return Int(b.loadUnaligned(fromByteOffset: offset, as: UInt32.self))
+                                    }
+                                }
+                            }
+                            guard indices.allSatisfy({ $0 < v.vectorCount }) else { failure = true; return }
+                            output += "f \(base+indices[0]) \(base+indices[1]) \(base+indices[2])\n"
+                        }
+                    }
+                    base += v.vectorCount
                 }
-                _ = try SCNScene(url: temp, options: nil)
-                if FileManager.default.fileExists(atPath: editedURL.path) {
-                    _ = try FileManager.default.replaceItemAt(editedURL, withItemAt: temp)
-                } else { try FileManager.default.moveItem(at: temp, to: editedURL) }
-                error = "Cleaned copy saved. Original scan retained."
+                guard !failure, base > 1 else { throw NSError(domain: "MeshCleaner", code: 2, userInfo: [NSLocalizedDescriptionKey: "Unsupported export geometry."]) }
+                try output.write(to: editedURL, atomically: true, encoding: .utf8)
+                saved = true
+                error = "Cleaned OBJ saved. Original USDZ retained."
             } catch { self.error = error.localizedDescription }
         }
     }
