@@ -1,0 +1,25 @@
+name: ObjectScan3D
+options:
+  bundleIdPrefix: net.unknownserver
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  ObjectScan3D:
+    type: application
+    platform: iOS
+    sources:
+      - path: ObjectScan3D
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.unknownserver.objectscan3d
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: ObjectScan 3D
+        INFOPLIST_KEY_NSCameraUsageDescription: ObjectScan 3D needs the camera to scan physical objects.
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
