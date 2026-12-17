@@ -34,14 +34,16 @@ jobs:
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             build
-      - name: Package unsigned application for future signing tests
+      - name: Package unsigned IPA
         run: |
-          mkdir -p build/artifact
-          cd build/DerivedData/Build/Products/Debug-iphoneos
-          zip -qry ../../../../artifact/ObjectScan3D-unsigned.zip ObjectScan3D.app
-      - name: Upload unsigned build
+          mkdir -p build/artifact build/ipa/Payload
+          ditto build/DerivedData/Build/Products/Debug-iphoneos/ObjectScan3D.app build/ipa/Payload/ObjectScan3D.app
+          cd build/ipa
+          zip -qry ../artifact/ObjectScan3D-unsigned.ipa Payload
+          unzip -t ../artifact/ObjectScan3D-unsigned.ipa
+      - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
           name: objectscan3d-ios-unsigned
-          path: build/artifact/ObjectScan3D-unsigned.zip
+          path: build/artifact/ObjectScan3D-unsigned.ipa
           if-no-files-found: error

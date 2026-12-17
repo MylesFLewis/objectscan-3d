@@ -11,9 +11,9 @@ This bootstrap builds a SwiftUI iOS application and checks whether Apple's Objec
 1. Open the repository's **Actions** tab.
 2. Select **iOS Build** and run the workflow, or push a change.
 3. Confirm the macOS runner compiles the application.
-4. Download the unsigned ZIP from the workflow artifacts for inspection.
+4. Download the workflow artifact ZIP and extract ObjectScan3D-unsigned.ipa.
 
-The workflow builds without signing; the resulting ZIP is **not yet an installable iPhone IPA**. iPhone installation requires a separate signing/provisioning workflow.
+The workflow packages an unsigned IPA with the standard Payload directory. It is not directly installable until signed and provisioned. On Windows, try Sideloadly with your own Apple account and connected iPhone. Free provisioning generally expires after seven days. Never upload Apple credentials or signing secrets to this repository. Device installation has not yet been verified.
 
 ### Local build with Xcode
 
